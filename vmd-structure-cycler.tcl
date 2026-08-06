@@ -29,8 +29,8 @@ proc next {} {
     
     mol delete all
     
-    set target_psf "${mutant_name}.psf" type psf
-    set target_pdb "${mutant_name}.pdb" type pdb
+    set target_psf "ionized_${mutant_name}.psf" type psf
+    set target_pdb "ionized_${mutant_name}.pdb" type pdb
     # set target_dcd "${mutant_name}_ionized_25ns310K.dcd"
 
     if {[file exists $target_psf]} 
