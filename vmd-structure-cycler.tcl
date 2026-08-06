@@ -2,20 +2,14 @@
 set base_dir "/Users/duyguiremozger/Downloads/vus_mutant/destabilizing"
 set folder_list [lsort [glob -type d "$base_dir/*"]]
 
-set current_idx 0
-for {set i 0} {$i < [llength $folder_list]} {incr i} {
-    if {[file tail [lindex $folder_list $i]] == "your_first_directory"} {
-        set current_idx $i
-        break
-    }
-}
+set current_idx -1
 
 proc next {} {
-    global folder_list current_idx
+    global folder_list current_idx r_script_path
     
     incr current_idx
     if {$current_idx >= [llength $folder_list]} {
-        puts "==> Son klasore ulasildi! Liste basina donuluyor..."
+        puts "==> Bütün mutantlar bitti! Başa dönülüyor..."
         set current_idx 0
     }
     
