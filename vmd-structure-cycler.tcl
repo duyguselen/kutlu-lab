@@ -41,7 +41,7 @@ proc next {} {
             mol addfile $target_pdb
                 # if {[file exists $target_dcd]} {
                 # puts "-> DCD Yukleniyor: $target_dcd"
-                # mol addfile $target_dcd type dcd first 0 last -1 step 5 waitfor all
+                # mol addfile $target_dcd type dcd waitfor all
         }
     } elseif {[file exists $target_pdb]} {
         puts "-> PDB Yukleniyor: $target_pdb"
