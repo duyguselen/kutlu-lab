@@ -1,0 +1,120 @@
+source "/Users/duyguiremozger/Downloads/vus_mutant/gyr_radius(1).tcl"
+source "/Users/duyguiremozger/Downloads/vus_mutant/center_of_mass(2).tcl"
+
+# change the file path according to yours
+set base_dir "/Users/duyguiremozger/Downloads/vus_mutant/destabilizing"
+set r_script_path "/Users/duyguiremozger/Downloads/vus_mutant/cizim_yap.R" 
+set folder_list [lsort [glob -type d "$base_dir/*"]]
+
+set current_idx -1
+
+proc next {} {
+    global folder_list current_idx r_script_path
+    
+    incr current_idx
+    if {$current_idx >= [llength $folder_list]} {
+        puts "==> Bütün mutantlar bitti! Başa dönülüyor..."
+        set current_idx 0
+    }
+    
+    set target_dir [lindex $folder_list $current_idx]
+    cd $target_dir
+    
+    set mutant_name [file tail $target_dir]
+    
+    puts "--------------------------------------------------"
+    puts "Yeni klasore gecildi: $mutant_name"
+    
+    mol delete all
+    
+    # Dosya yollari
+    set target_psf "ionized_${mutant_name}.psf"
+    set target_dcd "${mutant_name}_ionized_25ns310K.dcd"
+
+    # Yükleme kontrolü
+    if {[file exists $target_psf] && [file exists $target_dcd]} {
+        puts "-> PSF Yukleniyor: $target_psf"
+        mol new $target_psf
+        puts "-> DCD Yukleniyor: $target_dcd"
+        mol addfile $target_dcd type dcd waitfor all
+    } else {
+        puts "(!) UYARI: ${mutant_name} isimli dosya bulunamadi!"
+        return
+    }
+
+    set num_steps [molinfo top get numframes]
+    puts "-> Toplam Frame: $num_steps. Analizler başlatılıyor..."
+
+    # ---------------------------------------------------------
+    # A) ALIGNMENT AND RMSD
+    # ---------------------------------------------------------
+    set reference [atomselect top "protein" frame 0]
+    set compare [atomselect top "protein"]
+    
+    set out_rmsd [open "${mutant_name}_rmsd_25ns.dat" w]
+    puts $out_rmsd "Frame RMSD" ;# For R ggplot
+
+    for {set frame 0} {$frame < $num_steps} {incr frame} {
+        $compare frame $frame
+
+        # compute the transformation & alignment
+        set trans_mat [measure fit $compare $reference]
+        $compare move $trans_mat
+        
+        # Hizalama yapılırken RMSD değerini de kaydet
+        set rmsd_val [measure rmsd $compare $reference]
+        puts $out_rmsd "$frame $rmsd_val"
+    }
+    close $out_rmsd
+
+    # ---------------------------------------------------------
+    # B) RMSF CALCULATION
+    # ---------------------------------------------------------
+    # Not: Frame zaten RMSD kisminda hizalandigi icin tekrar hizalamaya gerek yok!
+    set outfile_rmsf [open "${mutant_name}_rmsf.dat" w]
+    puts $outfile_rmsf "Residue RMSF" ;# For R ggplot
+
+    set sel [atomselect top "name CA"]
+    set last_frame [expr {$num_steps - 1}]
+    
+    set rmsf [measure rmsf $sel first 1 last $last_frame step 1]
+    for {set i 0} {$i < [$sel num]} {incr i} {
+        puts $outfile_rmsf "[expr {$i+1}] [lindex $rmsf $i]"
+    } 
+    close $outfile_rmsf
+
+    # ---------------------------------------------------------
+    # C) RADIUS OF GYRATION (Rg) CALCULATION
+    # ---------------------------------------------------------
+    set outfile_rg [open "${mutant_name}_rg_25ns.dat" w]
+    puts $outfile_rg "Frame Rg"
+    
+    # Gecici bellek sızıntısını önlemek için prot_rg'yi döngü dışında tanımlıyoruz
+    set prot_rg [atomselect top "protein"]
+    
+    for {set i 0} {$i < $num_steps} {incr i} {
+        $prot_rg frame $i
+        set rog [gyr_radius $prot_rg]
+        puts $outfile_rg "$i $rog"
+    } 
+    close $outfile_rg
+
+    # Hafıza temizliği
+    $reference delete
+    $compare delete
+    $sel delete
+    $prot_rg delete
+
+    puts "-> Analizler .dat olarak kaydedildi. Grafikler çiziliyor..."
+
+    # ---------------------------------------------------------
+    # D) R GGPLOT
+    # ---------------------------------------------------------
+    catch {exec Rscript $r_script_path $target_dir $mutant_name} result
+    puts $result
+
+    puts ">>> $mutant_name TAMAMLANDI! Siradaki mutant icin konsola 'next' yazabilirsiniz."
+    puts "=================================================="
+}
+
+puts "Sistem Hazır! Döngüyü başlatmak için Tk Console'a 'next' yazın."
